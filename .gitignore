@@ -211,3 +211,6 @@ __pycache__/
 
 # mac
 .DS_Store
+
+
+run_log_*.txt
