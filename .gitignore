@@ -195,3 +195,19 @@ datasets/gaia/utils/*.jsonl
 /figures/*.png
 
 .pypirc
+
+# conda
+*.sh
+*.pkg
+
+# environment
+env/
+venv/
+conda/
+
+# python
+__pycache__/
+*.pyc
+
+# mac
+.DS_Store
