@@ -214,3 +214,23 @@ __pycache__/
 
 
 run_log_*.txt
+
+# logs
+run_log_*.txt
+logs/
+
+# python
+__pycache__/
+*.pyc
+
+# mac
+.DS_Store
+
+# environments
+env/
+venv/
+conda/
+
+# checkpoints
+*.pt
+*.pth
