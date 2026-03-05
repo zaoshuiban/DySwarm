@@ -30,6 +30,9 @@ def parse_args():
 
     parser.add_argument('--debug', action='store_true', default=False,
                         help="Set for a quick debug cycle")
+    
+    parser.add_argument('--max_samples', type=int, default=153,
+                    help="Number of evaluation samples.")
 
     args = parser.parse_args()
     return args
@@ -72,6 +75,7 @@ async def main():
             final_node_kwargs=dict(strategy=strategy),
             edge_optimize=True,
         )
+        swarm.composite_graph.runtime_threshold = 0.45
 
     tag = f"{domain}_{swarm_name}_{strategy.name}_{mode}"
 
@@ -89,7 +93,7 @@ async def main():
         enable_artifacts=True,
         tensorboard_tag=tag)
 
-    limit_questions = 5 if debug else 153
+    limit_questions = 5 if debug else args.max_samples
 
     if mode == 'DirectAnswer':
         score = await evaluator.evaluate_direct_answer(
@@ -108,13 +112,22 @@ async def main():
 
         lr = 0.1
 
-        edge_probs = await evaluator.optimize_swarm(num_iters=num_iters, lr=lr)
+        # 1️⃣ 先训练得到 edge_probs
+        edge_probs = await evaluator.optimize_swarm(
+            num_iters=num_iters,
+            lr=lr,
+            limit_questions=limit_questions
+        )
 
+        # 2️⃣ 设置 runtime pruning threshold
+        swarm.composite_graph.runtime_threshold = 0.45
+
+        # 3️⃣ 再进行评估
         score = await evaluator.evaluate_swarm(
             mode='external_edge_probs',
             edge_probs=edge_probs,
             limit_questions=limit_questions,
-            )
+        )
     else:
         raise Exception(f"Unsupported mode {mode}")
 

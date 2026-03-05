@@ -206,7 +206,15 @@ class Evaluator():
             num_iters: int,
             lr: float,
             batch_size: int = 4,
+            limit_questions: Optional[int] = None,
             ) -> torch.Tensor:
+
+        dataset = self._train_dataset
+
+        if limit_questions is not None:
+            indices = list(range(min(limit_questions, len(dataset))))
+        else:
+            indices = list(range(len(dataset)))
 
         assert self._swarm is not None
 
@@ -225,11 +233,18 @@ class Evaluator():
                                model_name=self._model_name
                                ), f)
 
-        def infinite_data_loader() -> Iterator[pd.DataFrame]:
-            perm = np.random.permutation(len(dataset))
+        # def infinite_data_loader() -> Iterator[pd.DataFrame]:
+        #     perm = np.random.permutation(len(dataset))
+        #     while True:
+        #         for idx in perm:
+        #             record = dataset[idx.item()]
+        #             yield record
+
+        def infinite_data_loader():
             while True:
+                perm = np.random.permutation(indices)
                 for idx in perm:
-                    record = dataset[idx.item()]
+                    record = dataset[idx]
                     yield record
 
         loader = infinite_data_loader()
@@ -237,6 +252,15 @@ class Evaluator():
         edge_probs = None
         for i_iter in range(num_iters):
             print(f"Iter {i_iter}", 80*'-')
+            # # ====== 动态 threshold（测试用） ======
+            # if i_iter % 2 == 0:
+            #     self._swarm.composite_graph.runtime_threshold = 0.7
+            # else:
+            #     self._swarm.composite_graph.runtime_threshold = 0.3
+
+            # print("Set runtime_threshold to:",
+            #     self._swarm.composite_graph.runtime_threshold)
+            # # =====================================
 
             start_ts = time.time()
 
@@ -282,10 +306,27 @@ class Evaluator():
             optimizer.zero_grad()
             total_loss.backward()
             print("Grad:", self._swarm.connection_dist.edge_logits.grad)
+            #新增一行代码 
+            print("edge_probs:", torch.sigmoid(self._swarm.connection_dist.edge_logits).detach().cpu())
+
             optimizer.step()
 
             print("edge_logits:", self._swarm.connection_dist.edge_logits)
             edge_probs = torch.sigmoid(self._swarm.connection_dist.edge_logits)
+
+            # ====== Runtime pruning mask ======
+
+            runtime_threshold = self._swarm.composite_graph.runtime_threshold
+
+            runtime_mask = (edge_probs > runtime_threshold).float()
+
+            self._swarm.composite_graph.runtime_edge_mask = runtime_mask
+
+            print("Runtime threshold:", runtime_threshold)
+            print("Active edges:", runtime_mask.sum().item())
+            print("Total edges:", runtime_mask.numel())
+
+            # ===================================
             print("edge_probs:", edge_probs)
 
             self._print_conns(edge_probs)

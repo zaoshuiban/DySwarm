@@ -58,6 +58,9 @@ class Graph(ABC):
         self.input_nodes: List[Node] = []
         self.output_nodes: List[Node] = []
         self.build_graph()
+        self.runtime_threshold = 0.0 #新增
+        self.swarm = None  # 新增：指向上层 Swarm
+        self.runtime_edge_mask = None #新增
 
     @property
     def adj_matrix(self):
@@ -92,6 +95,10 @@ class Graph(ABC):
         while node_id in self.nodes:
             node_id = shortuuid.ShortUUID().random(length=5)
         node.id = node_id
+
+        # ===== 新增：让 node 知道属于哪个 graph =====
+        node.graph = self
+        # ===========================================
 
         self.nodes[node_id] = node
         return node   
@@ -173,3 +180,11 @@ class Graph(ABC):
                 return node
         raise Exception(f"Node not found: {id} among "
                         f"{[node.id for node in self.nodes.values()]}")
+
+    def build_runtime_edge_mask(self, edge_probs):
+        """
+        根据 runtime_threshold 生成 mask
+        """
+        threshold = self.runtime_threshold
+        mask = (edge_probs > threshold).float()
+        return mask

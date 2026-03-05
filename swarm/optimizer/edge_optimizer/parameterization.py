@@ -145,3 +145,11 @@ class EdgeWiseDistribution(ConnectDistribution):
                     out_node.add_successor(in_node)
                     in_node.add_predecessor(out_node)
         return _graph
+
+    #新增函数
+    def get_edge_prob(self, src_id: str, dst_id: str):
+        for (s, d), logit in zip(self.potential_connections, self.edge_logits):
+            if s == src_id and d == dst_id:
+                prob = torch.sigmoid(logit)
+                return float(prob.detach().cpu())
+        return 1.0  # 如果没找到边，默认完全连接

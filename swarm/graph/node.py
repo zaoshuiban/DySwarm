@@ -57,6 +57,7 @@ class Node(ABC):
         self.inputs: List[Any] = []
         self.outputs: List[Any] = []
         self.combine_inputs_as_one = combine_inputs_as_one
+        self.graph = None #新增
 
     @property
     def node_name(self):
@@ -106,39 +107,126 @@ class Node(ABC):
 
         return inputs
 
-    async def execute(self, **kwargs):
+    # async def execute(self, **kwargs):
 
+    #     self.outputs = []
+    #     tasks = []
+    #     if not self.inputs and self.predecessors:
+    #         if self.combine_inputs_as_one:
+    #             combined_inputs = []
+    #             for predecessor in self.predecessors:
+    #                 predecessor_outputs = predecessor.outputs
+    #                 if predecessor_outputs is not None and isinstance(predecessor_outputs, list):
+    #                     combined_inputs.extend(predecessor_outputs)
+    #             tasks.append(asyncio.create_task(self._execute(combined_inputs, **kwargs)))
+    #         else:
+    #             for predecessor in self.predecessors:
+    #                 predecessor_outputs = predecessor.outputs
+    #                 if isinstance(predecessor_outputs, list) and predecessor_outputs:
+    #                     for predecessor_output in predecessor_outputs:
+    #                         tasks.append(asyncio.create_task(self._execute(predecessor_output, **kwargs)))
+    #     elif self.inputs:
+    #         tasks = [asyncio.create_task(self._execute(input, **kwargs)) for input in self.inputs]
+    #     else:
+    #         warnings.warn("No input received.")
+    #         return
+
+    #     if tasks:
+    #         results = await asyncio.gather(*tasks, return_exceptions=True)
+    #         for result in results:
+    #             if not isinstance(result, Exception):
+    #                 if not isinstance(result, list):
+    #                     result = [result]
+    #                 self.outputs.extend(result)
+    #             else:
+    #                 logger.error(f"Node {type(self).__name__} failed to execute due to: {result.__class__.__name__}: {result}")
+
+    async def execute(self, **kwargs):
         self.outputs = []
         tasks = []
+
+        # ===== Runtime threshold mask =====
+        graph = getattr(self, "graph", None)
+        runtime_mask = getattr(graph, "runtime_edge_mask", None)
+        node_ids = list(graph.nodes.keys()) if graph else []
+        # ==================================
+
         if not self.inputs and self.predecessors:
+
             if self.combine_inputs_as_one:
                 combined_inputs = []
+
                 for predecessor in self.predecessors:
+
+                    # ====== 使用 runtime_edge_mask 剪枝 ======
+                    if runtime_mask is not None:
+                        try:
+                            src_idx = node_ids.index(predecessor.id)
+                            dst_idx = node_ids.index(self.id)
+
+                            if runtime_mask[src_idx][dst_idx] == 0:
+                                continue  # 🚀 真正剪枝
+                        except ValueError:
+                            pass
+                    # =========================================
+
                     predecessor_outputs = predecessor.outputs
                     if predecessor_outputs is not None and isinstance(predecessor_outputs, list):
                         combined_inputs.extend(predecessor_outputs)
-                tasks.append(asyncio.create_task(self._execute(combined_inputs, **kwargs)))
+
+                if combined_inputs:
+                    tasks.append(
+                        asyncio.create_task(self._execute(combined_inputs, **kwargs))
+                    )
+
             else:
                 for predecessor in self.predecessors:
+
+                    # ====== 使用 runtime_edge_mask 剪枝 ======
+                    if runtime_mask is not None:
+                        try:
+                            src_idx = node_ids.index(predecessor.id)
+                            dst_idx = node_ids.index(self.id)
+
+                            if runtime_mask[src_idx][dst_idx] == 0:
+                                continue  # 🚀 真正剪枝
+                        except ValueError:
+                            pass
+                    # =========================================
+
                     predecessor_outputs = predecessor.outputs
+
                     if isinstance(predecessor_outputs, list) and predecessor_outputs:
                         for predecessor_output in predecessor_outputs:
-                            tasks.append(asyncio.create_task(self._execute(predecessor_output, **kwargs)))
+                            tasks.append(
+                                asyncio.create_task(
+                                    self._execute(predecessor_output, **kwargs)
+                                )
+                            )
+
         elif self.inputs:
-            tasks = [asyncio.create_task(self._execute(input, **kwargs)) for input in self.inputs]
+            tasks = [
+                asyncio.create_task(self._execute(input, **kwargs))
+                for input in self.inputs
+            ]
+
         else:
             warnings.warn("No input received.")
             return
 
         if tasks:
             results = await asyncio.gather(*tasks, return_exceptions=True)
+
             for result in results:
                 if not isinstance(result, Exception):
                     if not isinstance(result, list):
                         result = [result]
                     self.outputs.extend(result)
                 else:
-                    logger.error(f"Node {type(self).__name__} failed to execute due to: {result.__class__.__name__}: {result}")
+                    logger.error(
+                        f"Node {type(self).__name__} failed to execute due to: "
+                        f"{result.__class__.__name__}: {result}"
+                    )
 
     @abstractmethod
     async def _execute(self, input, **kwargs):

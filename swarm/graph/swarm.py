@@ -58,6 +58,7 @@ class Swarm:
         decision_method = OperationRegistry.get(self.final_node_class, self.domain, self.model_name, **self.final_node_kwargs)
         self.composite_graph = CompositeGraph(decision_method,
                                               self.domain, self.model_name)
+        self.composite_graph.swarm = self                                      
         potential_connections = []
 
         for agent_name in self.agent_names:

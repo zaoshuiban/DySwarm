@@ -59,6 +59,11 @@ class DirectAnswer(Node):
         for input in node_inputs:
             task = input["task"]
             role, constraint = await self.node_optimize(input, meta_optmize=False)
+
+            # 强制 MMLU 输出格式
+            if self.domain.lower() == "mmlu":
+                constraint += "\nIMPORTANT: You must answer with only one letter: A, B, C, or D. Do NOT explain."
+
             prompt = self.prompt_set.get_answer_prompt(question=task)    
             message = [Message(role="system", content=f"You are a {role}. {constraint}"),
                        Message(role="user", content=prompt)]
