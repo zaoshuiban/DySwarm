@@ -174,6 +174,18 @@ class Evaluator():
         self._dump_eval_results(dict(
             accuracy=accuracy.get(),
             limit_questions=limit_questions))
+        #------ 新增一些打印输出-----------
+        stats = self._swarm.composite_graph.runtime_stats
+
+        print("Communication stats:")
+        print("messages:", stats["messages"])
+        print("active edges:", stats["active_edges"])
+        print("total edges:", stats["total_edges"])
+
+        sparsity = 1 - stats["active_edges"] / stats["total_edges"]
+
+        print("edge sparsity:", sparsity)
+        #------ -------------------
 
         return accuracy.get()
 
@@ -262,6 +274,23 @@ class Evaluator():
             #     self._swarm.composite_graph.runtime_threshold)
             # # =====================================
 
+            # ===== Adaptive threshold =====
+
+            if i_iter < num_iters * 0.3:
+                self._swarm.composite_graph.runtime_threshold = 0.2
+
+            elif i_iter < num_iters * 0.7:
+                self._swarm.composite_graph.runtime_threshold = 0.4
+
+            else:
+                self._swarm.composite_graph.runtime_threshold = 0.6
+
+            # | 阶段 | threshold | 通信  |
+            # | 早期 | 0.2       | 多通信 |
+            # | 中期 | 0.4       | 适中  |
+            # | 后期 | 0.6       | 强剪枝 |
+
+
             start_ts = time.time()
 
             future_answers = []
@@ -314,19 +343,22 @@ class Evaluator():
             print("edge_logits:", self._swarm.connection_dist.edge_logits)
             edge_probs = torch.sigmoid(self._swarm.connection_dist.edge_logits)
 
-            # ====== Runtime pruning mask ======
+            # ===== runtime pruning mask =====
 
-            runtime_threshold = self._swarm.composite_graph.runtime_threshold
+            threshold = self._swarm.composite_graph.runtime_threshold
 
-            runtime_mask = (edge_probs > runtime_threshold).float()
+            runtime_mask = (edge_probs > threshold).float()
 
             self._swarm.composite_graph.runtime_edge_mask = runtime_mask
 
-            print("Runtime threshold:", runtime_threshold)
+            self._swarm.composite_graph.runtime_stats["total_edges"] = runtime_mask.numel()
+            self._swarm.composite_graph.runtime_stats["active_edges"] = runtime_mask.sum().item()
+
+            print("Runtime threshold:", threshold)
             print("Active edges:", runtime_mask.sum().item())
             print("Total edges:", runtime_mask.numel())
 
-            # ===================================
+            # =================================
             print("edge_probs:", edge_probs)
 
             self._print_conns(edge_probs)

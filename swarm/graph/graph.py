@@ -58,9 +58,14 @@ class Graph(ABC):
         self.input_nodes: List[Node] = []
         self.output_nodes: List[Node] = []
         self.build_graph()
-        self.runtime_threshold = 0.0 #新增
+        self.runtime_threshold = 0.3 #新增
         self.swarm = None  # 新增：指向上层 Swarm
         self.runtime_edge_mask = None #新增
+        self.runtime_stats = {
+            "total_edges": 0,
+            "active_edges": 0,
+            "messages": 0
+        }
 
     @property
     def adj_matrix(self):
